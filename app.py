@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from rates import BASE, fetch
 
-st.set_page_config(page_title="Hilton Japan · V13", layout="wide")
+st.set_page_config(page_title="Hilton Japan · V14", layout="wide")
 from bilingual import initialize, exchange, EN_NAMES, share, shared_number
 
 language_slot, link_slot = st.columns([1, 2])
@@ -40,9 +40,10 @@ target = st.query_params.get("hotel", "")
 if target:
     hotels.sort(key=lambda h: h["id"] != target)
 import insights as ui
+import standard as sr
 
 st.markdown(
-    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V13</div>',
+    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V14</div>',
     unsafe_allow_html=True,
 )
 st.title(T("日本 Hilton 房價月曆", "Hilton Japan rate calendar"))
@@ -53,7 +54,6 @@ from benefits import (
     AMEX,
     net,
     compare_view,
-    voucher,
     log_view,
     save,
     total,
@@ -94,7 +94,10 @@ st.sidebar.caption(
     )
 )
 balance = st.sidebar.number_input(
-    T("假設可用resort額度（美元／半年）", "Available resort credit per half-year (USD)"),
+    T(
+        "假設可用resort額度（美元／半年）",
+        "Available resort credit per half-year (USD)",
+    ),
     0.0,
     200.0,
     shared_number("credit", 200.0, 0, 200),
@@ -173,6 +176,7 @@ h = choices[
 code = h["id"]
 with link_slot:
     from bilingual import copy_url
+
     copy_url(code)
 st.subheader(h["name"])
 st.caption(
@@ -217,7 +221,14 @@ clubs = {
     "沖繩": "okasogv-hilton-club-the-beach-resort-sesoko",
 }
 airline_url = "https://www.hilton.com/en/preferred-rates/airline-employee-rates/"
-airline_link = "[" + T("Hilton 航空同業優惠 (Hilton Airline Employee Rate)", "Hilton Airline Employee Rate") + f"]({airline_url})"
+airline_link = (
+    "["
+    + T(
+        "Hilton 航空同業優惠 (Hilton Airline Employee Rate)",
+        "Hilton Airline Employee Rate",
+    )
+    + f"]({airline_url})"
+)
 if code:
     URL = BASE + code + "/"
     st.caption(
@@ -242,6 +253,21 @@ else:
         )
     )
     st.link_button(T("開啟這間飯店的 Hilton 官網", "Open the hotel on Hilton"), URL)
+if st.button(
+    T("Standard 查房 · 本館月曆 / 同日跨館", "Standard check · Month / Across Japan"),
+    key="open_standard",
+    type="primary",
+):
+    st.session_state.finder_open = not st.session_state.get("finder_open", False)
+if st.session_state.get("finder_open"):
+    with st.container(border=True):
+        sr.controls(h, catalog, today, load, usd, jpy, unit, balance)
+notes, check_time, check_end = sr.context()
+statuses = {
+    d: sr.status(notes, h, d, check_time, check_end)
+    for (k, d) in notes
+    if k == sr.code(h)
+}
 manual = not code or st.sidebar.checkbox(
     T("改用手動報價", "Enter rates manually"), key="manual_mode"
 )
@@ -461,7 +487,7 @@ calendar_tab, year_tab, watch_tab, t1, points_tab, t2, t3 = st.tabs(
         T("假日與異常", "Holidays & outliers"),
         T("三館比價", "Compare hotels"),
         T("點數價值", "Points value"),
-        T("FNR 免費住宿券", "FNR Finder"),
+        T("免費住宿券", "Free night"),
         T("房價歷史", "Price history"),
     ]
 )
@@ -494,10 +520,30 @@ with calendar_tab:
     caption = T(f"每晚房價（{iso}）", f"Nightly rate ({iso})")
     if compare:
         caption += T("，下排為點數", " · Points below")
-    st.caption(caption + T(
-        "　·　綠色偏低，橘紅偏高　·　藍底線為預算內　·　— 缺資料　·　假期及房價異常請見「假日與異常」",
-        " · Green = lower · Orange = higher · Blue underline = within budget · — = no data · See Holidays & outliers for details",
-    ))
+    st.caption(
+        caption
+        + T(
+            "　·　綠色偏低，橘紅偏高　·　藍底線為預算內　·　— 缺資料　·　假期及房價異常請見「假日與異常」",
+            " · Green = lower · Orange = higher · Blue underline = within budget · — = no data · See Holidays & outliers for details",
+        )
+    )
+
+    if statuses:
+        st.caption(
+            T(
+                "自行核對紀錄　✓ Standard　× 未見 Standard　? 需重查　空白不代表無房",
+                "Your checks · ✓ Standard · × No Standard seen · ? Recheck · Blank does not mean sold out",
+            )
+        )
+        st.markdown(
+            """<style>
+.bay .days a,.bay .days .missing{position:relative}
+.bay .days small[class^=sr-]{position:absolute;right:1px;top:1px;width:1.2em;border-radius:50%;font:bold clamp(8px,2.2cqw,12px)/1.2 sans-serif;background:white;color:#715600}
+.bay .days small.sr-standard{background:#06443d;color:white;outline:1px solid white}
+.bay .days small.sr-no{background:#842327;color:white}
+</style>""",
+            unsafe_allow_html=True,
+        )
 
     def panel(month):
         out = T(
@@ -517,11 +563,15 @@ with calendar_tab:
                     continue
                 note = [str(d), *holiday_labels(ui.DAYS.get(d, []))]
                 if d in flags:
-                    note.append(T(f"同星期差異 {flags[d][1]:+.0%}",
-                                  f"{flags[d][1]:+.0%} vs. same weekday"))
-                if d in stars:
-                    note.append(T("FNR 高價候選", "High-value FNR lead"))
-                    note.append(T("自行核對 Standard", "User-checked Standard") if stars[d]=="standard" else T("房型待確認", "Room type unverified"))
+                    note.append(
+                        T(
+                            f"同星期差異 {flags[d][1]:+.0%}",
+                            f"{flags[d][1]:+.0%} vs. same weekday",
+                        )
+                    )
+                state = statuses.get(d)
+                if state:
+                    note.append(sr.labels()[state])
                 title = escape(" · ".join(note), quote=True)
                 number = f'<time datetime="{d}">{d.day}</time>'
                 if d < today:
@@ -529,7 +579,7 @@ with calendar_tab:
                     continue
                 p = shown.get(d)
                 price = money(p) if p else "—"
-                prefix = {"JPY":"¥", "TWD":"NT$", "USD":"US$"}[iso] if p else ""
+                prefix = {"JPY": "¥", "TWD": "NT$", "USD": "US$"}[iso] if p else ""
                 amount = price.removeprefix(prefix)
                 cash = f'<small class="cash"><i>{prefix}</i>{amount}</small>'
                 line = ""
@@ -537,19 +587,23 @@ with calendar_tab:
                     pts = f"{awards[d]:,}" if d in awards else "—"
                     suffix = "<i> pts</i>" if d in awards else ""
                     line = f'<small class="points">{pts}{suffix}</small>'
-                content = number + cash + line
+                marker = ""
+                if state in ("standard", "no", "stale"):
+                    icon = {"standard": "✓", "no": "×", "stale": "?"}[state]
+                    marker = f'<small class="sr-{state}">{icon}</small>'
+                content = number + cash + line + marker
                 if not p:
                     out += f'<span class="missing" title="{title}">{content}</span>'
                     continue
                 style = f"q{colors[d]}" + (" under" if p <= budget else "")
-                if d in stars:
-                    style += " fnr-star"
                 link = URL if manual else f"{URL}?refpage=form#dp_ymd={d:%Y%m%d}"
                 out += f'<a class="{style}" title="{title}" target="_blank" rel="noopener" href="{link}">{content}</a>'
         return out + "</div></section>"
 
-    star_info = st.empty()
-    calendar_view = st.empty()
+    st.markdown(
+        '<div class="bay">' + panel(m) + panel(second) + "</div>",
+        unsafe_allow_html=True,
+    )
     st.subheader(T("連住實付試算", "Estimated cost after credit"))
     st.caption(
         T(
@@ -588,15 +642,7 @@ with t1:
         h, hotels, rates, m, second, n, balance, usd, jpy, load, today, manual, unit
     )
 with t2:
-    stars = voucher(h, rates, shown, awards, jpy, balance, usd, money)
-if stars.keys() & shown.keys():
-    star_info.caption(T("★ 高價 FNR 候選，請到「FNR 免費住宿券」核對房型。星號不代表有標準房。",
-                        "★ High-value lead. Check FNR Finder for room type. A star does not confirm availability."))
-calendar_view.markdown(
-    '<style>.bay .days a.fnr-star{position:relative}.bay .days a.fnr-star::before{content:"★";position:absolute;top:2px;right:2px;background:#ffe59a;color:#583500;border-radius:50%;font:700 clamp(9px,2.3cqw,13px)/1.2 sans-serif;width:1.2em}@container(max-width:400px){.bay .days a.fnr-star::before{top:0;right:0;font-size:8px}}</style>'
-    + '<div class="bay">' + panel(m) + panel(second) + "</div>",
-    unsafe_allow_html=True,
-)
+    sr.verified(h, rates, awards, jpy, balance, usd, money)
 with t3:
     log_view(h, arrival, money, fx, st.session_state.currency)
 
@@ -634,9 +680,9 @@ with points_tab:
                         T("每萬點價值", "Value / 10k pts"): money(value(d)),
                         T("每晚房價", "Nightly rate"): money(shown[d]),
                         T("所需點數", "Points"): awards[d],
-                        T("點數來源", "Points source"): T("手動", "Manual")
-                        if d in overrides
-                        else "StayWithPoints",
+                        T("點數來源", "Points source"): (
+                            T("手動", "Manual") if d in overrides else "StayWithPoints"
+                        ),
                     }
                     for d in match
                 ],
