@@ -1,5 +1,6 @@
 from bilingual import T, english, region_name, holiday_labels
 import calendar, statistics, csv
+from html import escape
 from pathlib import Path
 from datetime import datetime, date, timedelta
 from zoneinfo import ZoneInfo
@@ -7,7 +8,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from rates import BASE, fetch
 
-st.set_page_config(page_title="Hilton Japan · V11", layout="wide")
+st.set_page_config(page_title="Hilton Japan · V12", layout="wide")
 from bilingual import initialize, exchange, EN_NAMES, share, shared_number
 
 language_slot, link_slot = st.columns([1, 2])
@@ -41,7 +42,7 @@ if target:
 import insights as ui
 
 st.markdown(
-    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V11</div>',
+    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V12</div>',
     unsafe_allow_html=True,
 )
 st.title(T("日本 Hilton 房價月曆", "Hilton Japan rate calendar"))
@@ -489,12 +490,14 @@ with calendar_tab:
         T(f"最低連住 {n} 晚", f"Lowest total · {n} night(s)"),
         money(offers[0][0]) if offers else "—",
     )
-    st.caption(
-        T(
-            "綠色偏低，橘紅偏高　·　藍底線為預算內　·　日／台為假日　·　↑↓ 異常價格　·　— 缺資料",
-            "Green = lower · Orange = higher · Blue underline = within budget · JP/TW = holiday · ↑↓ = outlier · — = unavailable",
-        )
-    )
+    iso = {"日圓": "JPY", "新台幣": "TWD", "美元": "USD"}[unit]
+    caption = T(f"每晚房價（{iso}）", f"Nightly rate ({iso})")
+    if compare:
+        caption += T("，下排為點數", " · Points below")
+    st.caption(caption + T(
+        "　·　綠色偏低，橘紅偏高　·　藍底線為預算內　·　— 缺資料　·　假期及房價異常請見「假日與異常」",
+        " · Green = lower · Orange = higher · Blue underline = within budget · — = no data · See Holidays & outliers for details",
+    ))
 
     def panel(month):
         out = T(
@@ -512,27 +515,32 @@ with calendar_tab:
                 if d.month != month.month:
                     out += "<span></span>"
                     continue
-                p = shown.get(d)
-                pts = f"{awards[d]:,}" if d in awards else "—"
-                line = f'<small class="points">{pts} pts</small>' if compare else ""
-                note = " / ".join(holiday_labels(ui.DAYS.get(d, [])))
-                badge = "".join(
-                    t[:2] if english() else t[0]
-                    for t in holiday_labels(ui.DAYS.get(d, []))
-                )
+                note = [str(d), *holiday_labels(ui.DAYS.get(d, []))]
                 if d in flags:
-                    badge += "↑" if flags[d][1] > 0 else "↓"
-                    note += T(
-                        f"　同星期差異 {flags[d][1]:+.0%}",
-                        f" vs. same weekday {flags[d][1]:+.0%}",
-                    )
-                marker = f"<em>{badge}</em>" if badge else ""
+                    note.append(T(f"同星期差異 {flags[d][1]:+.0%}",
+                                  f"{flags[d][1]:+.0%} vs. same weekday"))
+                title = escape(" · ".join(note), quote=True)
+                number = f'<time datetime="{d}">{d.day}</time>'
+                if d < today:
+                    out += f'<span class="past" title="{title}">{number}</span>'
+                    continue
+                p = shown.get(d)
+                price = money(p) if p else "—"
+                prefix = {"JPY":"¥", "TWD":"NT$", "USD":"US$"}[iso] if p else ""
+                amount = price.removeprefix(prefix)
+                cash = f'<small class="cash"><i>{prefix}</i>{amount}</small>'
+                line = ""
+                if compare:
+                    pts = f"{awards[d]:,}" if d in awards else "—"
+                    suffix = "<i> pts</i>" if d in awards else ""
+                    line = f'<small class="points">{pts}{suffix}</small>'
+                content = number + cash + line
                 if not p:
-                    out += f'<span style="color:#929aab">{d.day}{marker}<small>—</small>{line}</span>'
+                    out += f'<span class="missing" title="{title}">{content}</span>'
                     continue
                 style = f"q{colors[d]}" + (" under" if p <= budget else "")
                 link = URL if manual else f"{URL}?refpage=form#dp_ymd={d:%Y%m%d}"
-                out += f'<a class="{style}" title="{d} {note}" target="_blank" rel="noopener" href="{link}">{d.day}{marker}<small>{money(p)}</small>{line}</a>'
+                out += f'<a class="{style}" title="{title}" target="_blank" rel="noopener" href="{link}">{content}</a>'
         return out + "</div></section>"
 
     st.markdown(

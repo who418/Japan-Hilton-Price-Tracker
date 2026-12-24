@@ -1,19 +1,19 @@
-# 日本 Hilton 房價月曆 V10
+# 日本 Hilton 房價月曆 V12
  
 Use the English button for USD prices. To share with colleagues, open Share in English (USD) in the sidebar and copy the link. The shared view starts with zero resort credit. Exchange rates are manual. Enter the yen equivalent of US$1, e.g. 150 for ¥150 per dollar.
 
 上方按鈕切換繁中與英文。側欄「分享英文美元版」提供零折抵連結。若只顯示問號開頭的參數，請接在已部署的網址後。匯率為手動設定，預設以 32.20 ÷ 0.214 推算每美元約 150.47 日圓。調整美元兌日圓會同步更新日圓兌台幣。
 
-## 由 V6 更新至 GitHub
-解壓縮 GitHub 更新包後，進入既有 Repository 的 app.py 所在目錄，在 Add file → Upload files 一起上傳 app.py、benefits.py、bilingual.py、insights.py 並 Commit changes。不要刪除原本的 rates.py 和 hotels.csv。首次部署請用完整包，七個檔案同層，入口 app.py。建議 Python 3.12。已改動的測試檔和說明書不影響正式部署。
+## 由 V11 更新至 GitHub
+解壓縮 GitHub 更新包後，進入既有 Repository 的 app.py 所在目錄，在 Add file → Upload files 一起上傳 app.py、insights.py 並 Commit changes。不要刪除原本的 rates.py 和 hotels.csv。首次部署請用完整包，七個檔案同層，入口 app.py。建議 Python 3.12。已改動的測試檔和說明書不影響正式部署。
 
 ## 看懂新版
 - 熱力圖依當前飯店全部可見未來報價的百分位著色，同價取排名中點。灰格表示缺報價或已過去。不同飯店的相同顏色不代表價格相同。
-- 房價月曆的藍線顯示每晚預算內日期。日、台表示假日。「假日與異常」顯示細節。台日假日內建 2026/12/24 至 2027/12/31。以日本內閣府與台灣行政院人事行政總處行事曆為參考，非學校行事曆。
+- 房價月曆的藍線顯示每晚預算內日期。日期只顯示數字。窄螢幕依月曆上方的幣別及點數說明判讀。「假日與異常」顯示細節。台日假日內建 2026/12/24 至 2027/12/31。以日本內閣府與台灣行政院人事行政總處行事曆為參考，非學校行事曆。
 - 異常價與前後各四週相同星期的中位數比較，不包含當天。至少四筆資料，漲幅達 50% 或跌幅達 30% 時標示。只表示價格差異。
 - 幣別可在側欄調整。手動原始報價、預算與歷史資料請依各欄位幣別輸入。
 
-2026-12-24 版。解壓後在 Hilton-Japan-v10 目錄開啟 Terminal，執行 `bash start.command`。首次建立獨立 Python 環境。部署至 Streamlit 時請一起上傳 app.py、rates.py、benefits.py、insights.py、bilingual.py、hotels.csv、requirements.txt，入口為 app.py。請勿上傳 .venv 或本機資料庫。
+2026-12-24 版。解壓後在 Hilton-Japan-v12 目錄開啟 Terminal，執行 `bash start.command`。首次建立獨立 Python 環境。部署至 Streamlit 時請一起上傳 app.py、rates.py、benefits.py、insights.py、bilingual.py、hotels.csv、requirements.txt，入口為 app.py。請勿上傳 .venv 或本機資料庫。
 
 ## 使用新功能
 1. 左側「只顯示 Aspire Resort Credit 指定飯店」保留全部地區，數字為指定館數／總館數。若選擇大阪等無指定館的地區，可按畫面按鈕取消篩選，保留目前地區。名單依 2026/12/24 官方頁面核對，9 館含一間手動報價的瀨底 Hilton Club。日期之後如有異動，請核對官方名單並更新 benefits.py 的 RESORTS 及 eligible。

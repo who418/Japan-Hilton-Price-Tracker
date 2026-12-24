@@ -231,10 +231,21 @@ CSS = """<style>
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .days b{font-size:13px;color:#63758b;padding:4px}
 .bay .days a,.days span{padding:7px 0;border-radius:9px;text-decoration:none;font-weight:600;line-height:1.5;color:#193a4b}
-.days small{display:block;font-size:min(13px,2.35cqw);font-weight:550}
-.days .points{font-size:min(12px,2.28cqw);opacity:.8;font-weight:450}
+.days small{display:block;font-weight:550}
+.days .points{font-weight:450}
 .days a:hover{outline:2px solid #1c74ad}
-.days em{font-size:10px;font-style:normal;margin-left:2px}
+.bay .days time{display:block;font-size:16px;line-height:24px;font-weight:650;color:inherit}
+.bay .days .past{color:#929aab}
+.bay .days .missing{color:#54667a}
+.bay .days small{white-space:nowrap;font-size:min(13px,2.03cqw);font-variant-numeric:tabular-nums}
+.bay .days small i{font-style:normal}
+.bay .days .points{font-size:min(12px,2.12cqw);opacity:.95}
+@container (max-width: 530px){
+.bay .days small i{display:none}
+.bay .days small,.bay .days .points{font-size:min(12px,2.85cqw)}
+.bay .days b{font-size:12px;padding:3px 0}
+.days{gap:2px}
+}
 .q0,.bay .days .q0{background:#087669;color:white}
 .q1{background:#c8eee0;color:#105544}
 .q2{background:#eff3f8;color:#23405b}
@@ -248,5 +259,5 @@ CSS = """<style>
 .heat i{display:block;height:25px;line-height:25px;border-radius:4px;font-style:normal;font-weight:700}
 .heat .empty{background:#929caa36}
 .heat i:hover{outline:2px solid #2985ca}
-@media(max-width:700px){.block-container{padding:3.5rem .8rem}.days{gap:2px}.bay section{padding:6px}.days em{font-size:8px}}
+@media(max-width:700px){.block-container{padding:3.5rem .8rem}.days{gap:2px}.bay section{padding:6px}}
 </style>"""
