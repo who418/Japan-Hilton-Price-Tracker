@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from rates import BASE, fetch
 
-st.set_page_config(page_title="Hilton Japan · V15", layout="wide")
+st.set_page_config(page_title="Hilton Japan · V16", layout="wide")
 from bilingual import initialize, exchange, EN_NAMES, share, shared_number
 
 language_slot, link_slot = st.columns([1, 2])
@@ -43,7 +43,7 @@ import insights as ui
 import standard as sr
 
 st.markdown(
-    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V15</div>',
+    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V16</div>',
     unsafe_allow_html=True,
 )
 st.title(T("日本 Hilton 房價月曆", "Hilton Japan rate calendar"))
@@ -215,11 +215,6 @@ if brand == "SLH" or h["brand"] == "SLH":
             "SLH · Small Luxury Hotels of the World partner",
         )
     )
-clubs = {
-    "小田原": "oimodgv-hilton-club-the-bay-forest-odawara",
-    "京都": "itmmggv-hilton-grand-vacation-club-tradimo-kyoto-gojo",
-    "沖繩": "okasogv-hilton-club-the-beach-resort-sesoko",
-}
 airline_url = "https://www.hilton.com/en/preferred-rates/airline-employee-rates/"
 airline_link = (
     "["
@@ -237,37 +232,39 @@ if code:
             f"{region_name(h['area'])} · Travelko nightly estimate for two adults including tax. Member and family rates may differ.",
         )
     )
-    st.markdown(
-        T(
-            f"[查詢原始房價]({URL})　 · 　[Hilton 日本飯店](https://www.hilton.com/en/locations/japan/) · {airline_link}",
-            f"[Check rate source]({URL}) · [Hilton Japan](https://www.hilton.com/en/locations/japan/) · {airline_link}",
-        )
-    )
 else:
-    st.markdown(airline_link)
-    URL = "https://www.hilton.com/en/hotels/" + clubs[h["area"]] + "/"
+    URL = sr.homepage(h)
     st.info(
         T(
             "此館未找到獨立的 Travelko 日曆。可在官網查價後貼上報價，產生月曆。",
             "No separate Travelko calendar. Enter rates from Hilton to build one.",
         )
     )
-    st.link_button(T("開啟這間飯店的 Hilton 官網", "Open the hotel on Hilton"), URL)
-if st.button(
-    T("Standard 查房 · 本館月曆 / 同日跨館", "Standard check · Month / Across Japan"),
-    key="open_standard",
-    type="primary",
-):
-    st.session_state.finder_open = not st.session_state.get("finder_open", False)
-if st.session_state.get("finder_open"):
-    with st.container(border=True):
-        sr.controls(h, catalog, today, load, usd, jpy, unit, balance)
-notes, check_time, check_end = sr.context()
-statuses = {
-    d: sr.status(notes, h, d, check_time, check_end)
-    for (k, d) in notes
-    if k == sr.code(h)
-}
+links = st.empty()
+
+
+def show_links(day):
+    source = (
+        T("查詢原始房價", "Check rate source")
+        if code
+        else T("本館官網", "Hotel website")
+    )
+    calendar_label = T("本館Standard Room月曆查詢", "Standard Room calendar")
+    japan = T("Hilton 日本飯店", "Hilton Japan")
+    links.markdown(
+        "　·　".join(
+            [
+                f"[{source}]({URL})",
+                f"[{calendar_label}]({sr.link(h,day)})",
+                f"[{japan}](https://www.hilton.com/en/locations/japan/)",
+                airline_link,
+            ]
+        )
+    )
+
+
+# Keep the official calendar accessible even when the cash feed is unavailable.
+show_links(today)
 manual = not code or st.sidebar.checkbox(
     T("改用手動報價", "Enter rates manually"), key="manual_mode"
 )
@@ -446,6 +443,7 @@ if st.session_state.get("month") not in months:
     st.session_state.month = months[0]
 i = months.index(st.session_state.month)
 m = months[i]
+show_links(max(today, m))
 second = (m.replace(day=28) + timedelta(days=4)).replace(day=1)
 shown = {d: p for d, p in rates.items() if d.replace(day=1) in (m, second)}
 n = st.sidebar.slider(T("連住晚數", "Nights"), 1, 7, 2, key="stay_length")
@@ -480,14 +478,13 @@ def stays():
 offers = sorted(stays())
 colors = ui.bands(rates)
 flags = ui.spikes(rates)
-calendar_tab, year_tab, watch_tab, t1, points_tab, t2, t3 = st.tabs(
+calendar_tab, year_tab, watch_tab, t1, points_tab, t3 = st.tabs(
     [
         T("房價月曆", "Calendar"),
         T("全年熱力圖", "Year view"),
         T("假日與異常", "Holidays & outliers"),
         T("三館比價", "Compare hotels"),
         T("點數價值", "Points value"),
-        T("免費住宿券", "Free night"),
         T("房價歷史", "Price history"),
     ]
 )
@@ -528,23 +525,6 @@ with calendar_tab:
         )
     )
 
-    if statuses:
-        st.caption(
-            T(
-                "自行核對紀錄　✓ Standard　× 未見 Standard　? 需重查　空白不代表無房",
-                "Your checks · ✓ Standard · × No Standard seen · ? Recheck · Blank does not mean sold out",
-            )
-        )
-        st.markdown(
-            """<style>
-.bay .days a,.bay .days .missing{position:relative}
-.bay .days small[class^=sr-]{position:absolute;right:1px;top:1px;width:1.2em;border-radius:50%;font:bold clamp(8px,2.2cqw,12px)/1.2 sans-serif;background:white;color:#715600}
-.bay .days small.sr-standard{background:#06443d;color:white;outline:1px solid white}
-.bay .days small.sr-no{background:#842327;color:white}
-</style>""",
-            unsafe_allow_html=True,
-        )
-
     def panel(month):
         out = T(
             f'<section><h3>{month:%Y 年 %m 月}</h3><div class="days">',
@@ -569,9 +549,6 @@ with calendar_tab:
                             f"{flags[d][1]:+.0%} vs. same weekday",
                         )
                     )
-                state = statuses.get(d)
-                if state:
-                    note.append(sr.labels()[state])
                 title = escape(" · ".join(note), quote=True)
                 number = f'<time datetime="{d}">{d.day}</time>'
                 if d < today:
@@ -587,13 +564,7 @@ with calendar_tab:
                     pts = f"{awards[d]:,}" if d in awards else "—"
                     suffix = "<i> pts</i>" if d in awards else ""
                     line = f'<small class="points">{pts}{suffix}</small>'
-                marker = ""
-                if state in ("premium", "sold"):
-                    state = "no"
-                if state in ("standard", "no", "stale"):
-                    icon = {"standard": "✓", "no": "×", "stale": "?"}[state]
-                    marker = f'<small class="sr-{state}">{icon}</small>'
-                content = number + cash + line + marker
+                content = number + cash + line
                 if not p:
                     out += f'<span class="missing" title="{title}">{content}</span>'
                     continue
@@ -643,8 +614,6 @@ with t1:
     compare_view(
         h, hotels, rates, m, second, n, balance, usd, jpy, load, today, manual, unit
     )
-with t2:
-    sr.verified(h, rates, awards, jpy, balance, usd, money)
 with t3:
     log_view(h, arrival, money, fx, st.session_state.currency)
 
