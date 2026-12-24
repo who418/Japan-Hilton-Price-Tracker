@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from rates import BASE, fetch
 
-st.set_page_config(page_title="Hilton Japan · V14", layout="wide")
+st.set_page_config(page_title="Hilton Japan · V15", layout="wide")
 from bilingual import initialize, exchange, EN_NAMES, share, shared_number
 
 language_slot, link_slot = st.columns([1, 2])
@@ -43,7 +43,7 @@ import insights as ui
 import standard as sr
 
 st.markdown(
-    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V14</div>',
+    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V15</div>',
     unsafe_allow_html=True,
 )
 st.title(T("日本 Hilton 房價月曆", "Hilton Japan rate calendar"))
@@ -588,6 +588,8 @@ with calendar_tab:
                     suffix = "<i> pts</i>" if d in awards else ""
                     line = f'<small class="points">{pts}{suffix}</small>'
                 marker = ""
+                if state in ("premium", "sold"):
+                    state = "no"
                 if state in ("standard", "no", "stale"):
                     icon = {"standard": "✓", "no": "×", "stale": "?"}[state]
                     marker = f'<small class="sr-{state}">{icon}</small>'

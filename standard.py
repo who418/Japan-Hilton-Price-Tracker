@@ -111,6 +111,8 @@ def status(book, h, d, now, expiry):
 def labels():
     return {
         "standard": T("已核對 Standard", "Standard checked"),
+        "premium": "Premium",
+        "sold": "Sold out",
         "no": T("未見 Standard", "No Standard seen"),
         "unknown": T("未核對", "Unknown"),
         "excluded": T("不列入", "Excluded"),
@@ -140,7 +142,7 @@ def read_notes(data, now):
         ts = datetime.fromisoformat(stamp)
         if (
             hotel not in allowed
-            or kind not in ("standard", "no")
+            or kind not in ("standard", "no", "premium", "sold")
             or ts.tzinfo is None
             or ts > now
             or (hotel, d) in out
@@ -206,14 +208,19 @@ def controls(h, catalog, today, load, usd, jpy, unit, balance):
             "If dates reset, use Use Points → Edit Stay → Shop by Price and check the night. Leave errors unknown. Mark Premium-only results as no Standard seen.",
         )
     )
-    single, group, backup = st.tabs(
+    single, capture, group, backup = st.tabs(
         [
             T("本館整月", "One hotel"),
+            T("截圖辨識", "Screenshot OCR"),
             T("同日跨館", "Across Japan"),
             T("儲存紀錄", "Save notes"),
         ]
     )
     mapping = labels()
+    with capture:
+        from calendar_ocr import review
+
+        review(h, day, end, today)
     with single:
         ds = [
             day.replace(day=i)
@@ -237,6 +244,8 @@ def controls(h, catalog, today, load, usd, jpy, unit, balance):
                 col.button(
                     {
                         "standard": T("✓ 有 Standard", "✓ Standard"),
+                        "premium": "Premium",
+                        "sold": "Sold out",
                         "no": T("未見 Standard", "No Standard seen"),
                         "unknown": T("清除所選", "Clear selected"),
                     }[k],
@@ -486,7 +495,7 @@ def monthly(h, day, ds, book, now, end):
 .sr-grid a,.sr-grid span{padding:7px 0;border-radius:8px;line-height:1.5;font-size:15px}
 .sr-grid a{color:#183947!important;background:#edf2f6;font-weight:600;text-decoration:none}
 .sr-grid a.standard{background:#096d60;color:white!important}
-.sr-grid a.no{background:#ffe1d8;color:#802e22!important}
+.sr-grid a.premium,.sr-grid a.sold,.sr-grid a.no{background:#ffe1d8;color:#802e22!important}
 .sr-grid a.stale{background:#ffe9aa;color:#69430a!important}
 .sr-grid a:hover,.sr-grid a:focus{outline:2px solid #2075dc}
 .sr-grid span{opacity:0.45}
