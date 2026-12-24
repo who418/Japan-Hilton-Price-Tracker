@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from rates import BASE, fetch
 
-st.set_page_config(page_title="Hilton Japan · V12", layout="wide")
+st.set_page_config(page_title="Hilton Japan · V13", layout="wide")
 from bilingual import initialize, exchange, EN_NAMES, share, shared_number
 
 language_slot, link_slot = st.columns([1, 2])
@@ -42,7 +42,7 @@ if target:
 import insights as ui
 
 st.markdown(
-    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V12</div>',
+    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V13</div>',
     unsafe_allow_html=True,
 )
 st.title(T("日本 Hilton 房價月曆", "Hilton Japan rate calendar"))
@@ -461,7 +461,7 @@ calendar_tab, year_tab, watch_tab, t1, points_tab, t2, t3 = st.tabs(
         T("假日與異常", "Holidays & outliers"),
         T("三館比價", "Compare hotels"),
         T("點數價值", "Points value"),
-        T("免費住宿券", "Free night"),
+        T("FNR 免費住宿券", "FNR Finder"),
         T("房價歷史", "Price history"),
     ]
 )
@@ -519,6 +519,9 @@ with calendar_tab:
                 if d in flags:
                     note.append(T(f"同星期差異 {flags[d][1]:+.0%}",
                                   f"{flags[d][1]:+.0%} vs. same weekday"))
+                if d in stars:
+                    note.append(T("FNR 高價候選", "High-value FNR lead"))
+                    note.append(T("自行核對 Standard", "User-checked Standard") if stars[d]=="standard" else T("房型待確認", "Room type unverified"))
                 title = escape(" · ".join(note), quote=True)
                 number = f'<time datetime="{d}">{d.day}</time>'
                 if d < today:
@@ -539,14 +542,14 @@ with calendar_tab:
                     out += f'<span class="missing" title="{title}">{content}</span>'
                     continue
                 style = f"q{colors[d]}" + (" under" if p <= budget else "")
+                if d in stars:
+                    style += " fnr-star"
                 link = URL if manual else f"{URL}?refpage=form#dp_ymd={d:%Y%m%d}"
                 out += f'<a class="{style}" title="{title}" target="_blank" rel="noopener" href="{link}">{content}</a>'
         return out + "</div></section>"
 
-    st.markdown(
-        '<div class="bay">' + panel(m) + panel(second) + "</div>",
-        unsafe_allow_html=True,
-    )
+    star_info = st.empty()
+    calendar_view = st.empty()
     st.subheader(T("連住實付試算", "Estimated cost after credit"))
     st.caption(
         T(
@@ -585,7 +588,15 @@ with t1:
         h, hotels, rates, m, second, n, balance, usd, jpy, load, today, manual, unit
     )
 with t2:
-    voucher(h, shown, awards, jpy, balance, usd, money)
+    stars = voucher(h, rates, shown, awards, jpy, balance, usd, money)
+if stars.keys() & shown.keys():
+    star_info.caption(T("★ 高價 FNR 候選，請到「FNR 免費住宿券」核對房型。星號不代表有標準房。",
+                        "★ High-value lead. Check FNR Finder for room type. A star does not confirm availability."))
+calendar_view.markdown(
+    '<style>.bay .days a.fnr-star{position:relative}.bay .days a.fnr-star::before{content:"★";position:absolute;top:2px;right:2px;background:#ffe59a;color:#583500;border-radius:50%;font:700 clamp(9px,2.3cqw,13px)/1.2 sans-serif;width:1.2em}@container(max-width:400px){.bay .days a.fnr-star::before{top:0;right:0;font-size:8px}}</style>'
+    + '<div class="bay">' + panel(m) + panel(second) + "</div>",
+    unsafe_allow_html=True,
+)
 with t3:
     log_view(h, arrival, money, fx, st.session_state.currency)
 

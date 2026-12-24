@@ -283,80 +283,112 @@ def compare_view(
         )
 
 
-def voucher(h, shown, awards, jpy, balance, usd, money):
-    st.subheader(T("Free Night Reward ｜ 單晚候選", "Free Night Reward · Shortlist"))
-    if h["brand"] == "Hilton Grand Vacations":
-        st.info(
-            T(
-                "此館列在免費住宿券排除名單。",
-                "This hotel is excluded from free night rewards.",
-            )
-        )
-        return
-    if h["id"] == "3849":
-        st.info(
-            T(
-                "全館底價不能代表 ESPACIO，請先取得指定房型報價。",
-                "Check the specific ESPACIO rate before comparing.",
-            )
-        )
-        return
-    st.caption(
-        T(
-            "先依單晚房價找高價日。點數可查不代表有標準獎勵房。請確認雙人標準房、券效期及入住房客。",
-            "High cash rates are shortlisted. Points availability does not guarantee a standard reward. Verify room type, occupancy and expiration.",
-        )
-    )
-    st.markdown(
-        T(
-            f"[查看免費住宿券條款及排除名單]({FREE})",
-            f"[Free night terms and exclusions]({FREE})",
-        )
-    )
-    end = st.date_input(
-        T("最晚可退房日（選填）", "Last eligible check-out (optional)"),
-        value=None,
-        key="expiry",
-    )
-    days = [d for d in shown if end is None or d + timedelta(days=1) <= end]
-    confirmed = st.multiselect(
-        T(
-            "已向 Hilton 確認有標準獎勵房的入住日（選填）",
-            "Check-in dates with confirmed standard awards (optional)",
-        ),
-        sorted(days),
-        format_func=str,
-        key="fnr" + h["name"],
-    )
-    valid = confirmed or days
-    if not valid:
-        st.info(T("所選期間沒有符合日期的房價。", "No matching prices in this period."))
-        return
-    ranked = sorted(valid, key=lambda d: (-shown[d], d))
-    st.write(
-        T("只列自行確認日期", "Only dates you confirmed")
-        if confirmed
-        else T(
-            "以下為待確認候選，並非保證能兌換。",
-            "Candidates only. Confirm availability before redeeming.",
-        )
-    )
-    st.table(
-        [
-            {
-                T("入住", "Check-in"): str(d),
-                T("單晚價值", "Nightly value"): money(shown[d]),
-                T("相較折抵後付現可省", "Savings vs. net price"): money(
-                    net(shown[d], h, balance, usd, jpy) / jpy
-                ),
-                T("點數參考", "Points"): f"{awards[d]:,}" if d in awards else "—",
-            }
-            for d in ranked[:8]
-        ]
-    )
-    st.caption(
-        T(
-            "淨節省以同一晚改付現金且用掉可用折抵額估算。若額度會留給其他住宿，請參考單晚原價。",
-            "Savings assume the credit would otherwise be used on this night. Use the full value if saving the credit for another stay.",
-        )
-    )
+def reward_labels(text):
+    """Parse explicit dates and reward labels only. Reject ambiguous entries."""
+    import re
+    labels, errors, seen = {}, [], set()
+    for i, line in enumerate(text.splitlines(), 1):
+        line = line.strip()
+        if not line.strip():
+            continue
+        try:
+            d = date.fromisoformat(line[:10].strip())
+            if d in seen:
+                labels.pop(d, None)
+                raise ValueError
+            seen.add(d)
+            rest = line[10:].strip(" ,，\t|").lower()
+            kinds = {k for k in ("standard", "premium") if rest == k or
+                     re.search(r"\b" + k + r"\s+room\s+reward\b", rest)}
+            if len(kinds) != 1 or re.search(r"\b(no|not|unavailable|sold out)\b", rest):
+                raise ValueError
+            labels[d] = kinds.pop()
+        except ValueError:
+            errors.append(i)
+    return labels, errors
+
+
+def fnr_rank(prices, awards, labels, end, yen_per_usd, threshold, credit_yen):
+    rows = []
+    for d, p in prices.items():
+        if end and d + timedelta(days=1) > end:
+            continue
+        kind = labels.get(d, "unknown" if awards.get(d) else "missing")
+        if kind == "premium":
+            continue
+        rows.append((d, kind, max(0, p-credit_yen), p >= threshold*yen_per_usd - 1e-7))
+    return sorted(rows, key=lambda row: (-row[2], -prices[row[0]], row[0]))
+
+
+def voucher(h, rates, shown, awards, jpy, balance, usd, money):
+    st.subheader(T("免費住宿券｜單晚價值排行", "FNR · Sweet Spot Finder"))
+    st.markdown(T(f"[Hilton 免費住宿券條款及排除名單]({FREE})",
+                  f"[Hilton free night terms and exclusions]({FREE})"))
+    if h["brand"] == "Hilton Grand Vacations" or h["id"] == "3849":
+        st.info(T("此館屬排除類別或無獨立房價，不列入排行。",
+                  "Excluded property or no separate room quote. Ranking disabled."))
+        return {}
+    st.caption(T(
+        "依本館每晚預估淨節省排序。請向 Hilton 核對雙人標準獎勵房、入住人數及券效期。第三方點數無法證明可以用券。",
+        "Ranked by estimated net savings at this hotel. Check standard double occupancy, availability and expiry with Hilton. Points alone do not confirm eligibility."))
+    left, right = st.columns(2)
+    end = left.date_input(T("券到期日（最晚退房日，可留空）", "Expiry · latest checkout (optional)"),
+                          value=None, key="expiry")
+    threshold = right.number_input(T("高價提醒門檻（單晚原價 US$）", "High-value threshold (nightly USD)"),
+                                   min_value=0, value=1000, step=50, key="fnr_usd")
+    scope = st.radio(T("搜尋期間", "Search period"), ["all", "view"], key="fnr_scope",
+                     format_func={"all":T("所有已載入日期","All loaded dates"),"view":T("月曆兩個月","Displayed months")}.get, horizontal=True)
+    prices = rates if scope=="all" else shown
+    key = h["original"]
+    with st.expander(T("核對 Hilton 房型｜標準房與 Premium", "Check Hilton room types · Standard or Premium")):
+        text = st.text_area(T("貼上入住日期和 Hilton 房型，每行一晚。也可直接填 Standard 或 Premium。",
+                              "Paste one date and Hilton reward label per line. Standard or Premium also accepted."),
+                            placeholder="2027-12-30, Standard Room Reward\n2027-12-31, Premium Room Reward",
+                            key="fnr_text_"+key)
+        labels, errors = reward_labels(text)
+        if errors:
+            st.warning(T("格式不明或日期重複，請檢查行號 ", "Check ambiguous or duplicate lines ") + ", ".join(map(str, errors)))
+        confirmed = st.multiselect(T("已向 Hilton 確認有標準獎勵房的入住日", "Standard reward dates checked with Hilton"),
+                                   sorted(rates), format_func=str, key="fnr_list_"+key)
+        for d in confirmed:
+            if labels.get(d) == "premium":
+                st.warning(T(f"{d} 有衝突，先排除。", f"Conflicting labels on {d}. Excluded."))
+            else:
+                labels[d] = "standard"
+        st.caption(T("Premium 排除。只在目前頁面工作階段使用，換館前請保存原始資料。",
+                     "Premium is excluded. Keep your source notes before changing hotels."))
+    rows = fnr_rank(prices, awards, labels, end, usd/jpy, threshold,
+                    balance*usd/jpy if eligible(h) else 0)
+    names = {"standard": T("Standard · 自行核對", "Standard · user checked"),
+             "unknown": T("有點數 · 待確認", "Points · unverified"),
+             "missing": T("無點數資料", "No points data")}
+    stars = {d:k for d,k,_,high in rows if high and k != "missing"}
+    n = sum(k=="standard" for k in stars.values())
+    st.info(T(f"★ 單晚原價達 US${threshold:,} ｜ 自行核對 Standard {n} 晚 · 有點數待確認 {len(stars)-n} 晚",
+              f"★ At least US${threshold:,} · {n} user-checked Standard · {len(stars)-n} with points to verify"))
+    st.caption(T("星號是查價提示，不保證可兌換。無點數且未核對的日期不標星。只在開啟此頁時檢查，不會寄送通知。",
+                 "Stars flag nights to check, not guaranteed redemptions. Unverified nights without points have no star. In-app alerts only."))
+    choices = {"candidate": T("標準房及待確認", "Standard & unverified"),
+               "standard": T("只看自行核對 Standard", "User-checked Standard only"),
+               "all": T("含無點數資料", "Include missing points")}
+    mode = st.radio(T("排行篩選", "Show"), list(choices), format_func=choices.get, horizontal=True, key="fnr_filter")
+    high_only = st.checkbox(T("只列達高價門檻的日期", "Only nights meeting the threshold"),key="fnr_high")
+    rows = [(d,k,s,high) for d,k,s,high in rows if (high or not high_only) and
+            (mode=="all" or k=="standard" or (mode=="candidate" and k=="unknown"))]
+    if not rows:
+        st.info(T("沒有符合的日期。請檢查到期日、篩選、點數來源或選「含無點數資料」。",
+                  "No matches. Check expiry, filters or points, or include missing points."))
+        return stars
+    result = [{
+        T("入住", "Check-in"): str(d),
+        T("房型狀態", "Reward status"): ("★ " if d in stars else "") + names[k],
+        T("預估淨節省", "Est. net savings"): money(saved),
+        T("單晚原價", "Nightly rate"): money(prices[d]),
+        T("原價 USD", "Rate USD"): round(prices[d]*jpy/usd, 2),
+        T("點數參考", "Points"): f"{awards[d]:,}" if d in awards else "—",
+        T("退房", "Check-out"): str(d+timedelta(days=1)),
+    } for d,k,saved,_ in rows]
+    st.dataframe(result, hide_index=True)
+    st.caption(T("淨節省＝原價減去假設付現可用的 Resort Credit，每晚獨立試算，不可加總。若額度留給其他住宿，請比較原價。排行篩選不改變月曆星號。",
+                 "Net savings subtract the assumed resort credit for a cash stay. Each night is independent. Use gross rates if reserving credit for another stay. Table filters do not change calendar stars."))
+    return stars
