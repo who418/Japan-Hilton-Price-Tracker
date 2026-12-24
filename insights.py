@@ -1,65 +1,7 @@
-import calendar, os, random, re, statistics
+from bilingual import T, english, region_name, holiday_labels
+import calendar, statistics
 from datetime import date, timedelta
-from urllib.parse import urlsplit
 import streamlit as st
-import requests
-
-PAGES = {
-    "二世谷希爾頓": "https://www.tripadvisor.com/Hotel_Review-g321549-d1149491-Reviews-Hilton_Niseko_Village-Niseko_cho_Abuta_gun_Hokkaido.html",
-    "二世谷 Hinode Hills": "https://www.tripadvisor.com/Hotel_Review-g321549-d17675205-Reviews-Hinode_Hills_Niseko_Village-Niseko_cho_Abuta_gun_Hokkaido.html",
-    "二世谷 The Green Leaf": "https://www.tripadvisor.com/Hotel_Review-g321549-d301359-Reviews-The_Green_Leaf_Niseko_Village_Tapestry_Collection_by_Hilton-Niseko_cho_Abuta_gun_Hokkai.html",
-    "東京康萊德": "https://www.tripadvisor.com/Hotel_Review-g1066451-d571809-Reviews-Conrad_Tokyo-Minato_Tokyo_Tokyo_Prefecture_Kanto.html",
-    "東京希爾頓（新宿）": "https://www.tripadvisor.com/Hotel_Review-g14133673-d304289-Reviews-Hilton_Tokyo-Nishishinjuku_Shinjuku_Tokyo_Tokyo_Prefecture_Kanto.html",
-    "東京台場希爾頓": "https://www.tripadvisor.com/Hotel_Review-g14134368-d302399-Reviews-Hilton_Tokyo_Odaiba-Daiba_Minato_Tokyo_Tokyo_Prefecture_Kanto.html",
-    "東京灣希爾頓（舞濱）": "https://www.tripadvisor.com/Hotel_Review-g14134868-d304292-Reviews-Hilton_Tokyo_Bay-Maihama_Urayasu_Chiba_Prefecture_Kanto.html",
-    "成田希爾頓": "https://www.tripadvisor.com/Hotel_Review-g298161-d307183-Reviews-Hilton_Tokyo_Narita_Airport_hotel-Narita_Chiba_Prefecture_Kanto.html",
-    "橫濱希爾頓": "https://www.tripadvisor.com/Hotel_Review-g14134875-d25748410-Reviews-Hilton_Yokohama-Minatomirai_Nishi_Yokohama_Kanagawa_Prefecture_Kanto.html",
-    "小田原希爾頓溫泉度假村": "https://www.tripadvisor.com/Hotel_Review-g1021278-d486944-Reviews-Hilton_Odawara_Resort_Spa-Odawara_Kanagawa_Prefecture_Kanto.html",
-    "東京有明希爾頓逸林": "https://www.tripadvisor.com/Hotel_Review-g14134362-d15083542-Reviews-DoubleTree_by_Hilton_Tokyo_Ariake-Ariake_Koto_Tokyo_Tokyo_Prefecture_Kanto.html",
-    "橫濱港未來希爾頓花園": "https://www.tripadvisor.com/Hotel_Review-g14134875-d34125925-Reviews-Hilton_Garden_Inn_Yokohama_Minatomirai-Minatomirai_Nishi_Yokohama_Kanagawa_Prefectu.html",
-    "舊輕井澤 KIKYO": "https://www.tripadvisor.jp/Hotel_Review-g325581-d13820948-Reviews-Kyukaruizawa_Kikyo_Curio_Collection_by_Hilton-Karuizawa_machi_Kitasaku_gun_Nagano_Pre.html",
-    "名古屋希爾頓": "https://www.tripadvisor.com/Hotel_Review-g14134968-d304246-Reviews-Hilton_Nagoya-Sakae_Naka_Nagoya_Aichi_Prefecture_Tokai_Chubu.html",
-    "富山希爾頓逸林": "https://www.tripadvisor.com/Hotel_Review-g298126-d24968731-Reviews-Doubletree_by_Hilton_Toyama-Toyama_Toyama_Prefecture_Hokuriku_Chubu.html",
-    "大阪華爾道夫": "https://www.tripadvisor.com/Hotel_Review-g298566-d32993428-Reviews-Waldorf_Astoria_Osaka-Osaka_Osaka_Prefecture_Kinki.html",
-    "ROKU KYOTO": "https://www.tripadvisor.com/Hotel_Review-g298564-d23331390-Reviews-ROKU_KYOTO_LXR_Hotels_Resorts-Kyoto_Kyoto_Prefecture_Kinki.html",
-    "大阪康萊德": "https://www.tripadvisor.com/Hotel_Review-g298566-d12279129-Reviews-Conrad_Osaka-Osaka_Osaka_Prefecture_Kinki.html",
-    "大阪梅田 Canopy": "https://www.tripadvisor.com/Hotel_Review-g298566-d27951898-Reviews-Canopy_by_Hilton_Osaka_Umeda-Osaka_Osaka_Prefecture_Kinki.html",
-    "大阪希爾頓": "https://www.tripadvisor.com/Hotel_Review-g298566-d307425-Reviews-Hilton_Osaka-Osaka_Osaka_Prefecture_Kinki.html",
-    "京都希爾頓": "https://www.tripadvisor.com/Hotel_Review-g298564-d27956605-Reviews-Hilton_Kyoto-Kyoto_Kyoto_Prefecture_Kinki.html",
-    "大阪城希爾頓逸林": "https://www.tripadvisor.com/Hotel_Review-g14127623-d27150290-Reviews-DoubleTree_by_Hilton_Osaka_Castle-Chuo_Osaka_Osaka_Prefecture_Kinki.html",
-    "京都站希爾頓逸林": "https://www.tripadvisor.com/Hotel_Review-g298564-d13223314-Reviews-DoubleTree_by_Hilton_Kyoto_Station-Kyoto_Kyoto_Prefecture_Kinki.html",
-    "京都東山希爾頓逸林": "https://www.tripadvisor.com/Hotel_Review-g298564-d25576700-Reviews-DoubleTree_by_Hilton_Kyoto_Higashiyama-Kyoto_Kyoto_Prefecture_Kinki.html",
-    "京都四條烏丸希爾頓花園": "https://www.tripadvisor.com/Hotel_Review-g298564-d24899731-Reviews-Hilton_Garden_Inn_Kyoto_Shijo_Karasuma-Kyoto_Kyoto_Prefecture_Kinki.html",
-    "廣島希爾頓": "https://www.tripadvisor.com/Hotel_Review-g298561-d24058218-Reviews-Hilton_Hiroshima-Hiroshima_Hiroshima_Prefecture_Chugoku.html",
-    "福岡海鷹希爾頓": "https://www.tripadvisor.com/Hotel_Review-g14127491-d549539-Reviews-Hilton_Fukuoka_Sea_Hawk-Chuo_Fukuoka_Fukuoka_Prefecture_Kyushu.html",
-    "長崎希爾頓": "https://www.tripadvisor.com/Hotel_Review-g298568-d23508640-Reviews-Hilton_Nagasaki-Nagasaki_Nagasaki_Prefecture_Kyushu.html",
-    "宮古島 Canopy 度假村": "https://www.tripadvisor.com/Hotel_Review-g680765-d34159931-Reviews-Canopy_by_Hilton_Okinawa_Miyako_Island_Resort-Miyakojima_Okinawa_Prefecture_Kyushu.html",
-    "沖繩北谷希爾頓度假村": "https://www.tripadvisor.com/Hotel_Review-g1025634-d6522582-Reviews-Hilton_Okinawa_Chatan_Resort-Chatan_cho_Nakagami_gun_Okinawa_Prefecture_Kyushu.html",
-    "沖繩瀨底希爾頓度假村": "https://www.tripadvisor.com/Hotel_Review-g1120808-d19992016-Reviews-Hilton_Okinawa_Sesoko_Resort-Motobu_cho_Kunigami_gun_Okinawa_Prefecture_Kyushu.html",
-    "沖繩宮古島希爾頓度假村": "https://www.tripadvisor.com/Hotel_Review-g680765-d25352350-Reviews-Hilton_Okinawa_Miyako_Island_Resort-Miyakojima_Okinawa_Prefecture_Kyushu.html",
-    "那霸希爾頓逸林": "https://www.tripadvisor.com/Hotel_Review-g298224-d1090677-Reviews-DoubleTree_by_Hilton_Hotel_Naha-Naha_Okinawa_Prefecture_Kyushu.html",
-    "那霸首里城希爾頓逸林（至 2026/12）": "https://www.tripadvisor.com/Hotel_Review-g298224-d302272-Reviews-DoubleTree_by_Hilton_Naha_Shuri_Castle-Naha_Okinawa_Prefecture_Kyushu.html",
-    "沖繩北谷希爾頓逸林度假村": "https://www.tripadvisor.com/Hotel_Review-g1025634-d13646563-Reviews-DoubleTree_by_Hilton_Okinawa_Chatan_Resort-Chatan_cho_Nakagami_gun_Okinawa_Prefectur.html",
-    "名古屋康萊德": "https://www.tripadvisor.com/Hotel_Review-g14127381-d34382268-Reviews-Conrad_Nagoya-Naka_Nagoya_Aichi_Prefecture_Tokai_Chubu.html",
-    "Cuvée J2 Hôtel Osaka by Onko Chishin": "https://www.tripadvisor.com/Hotel_Review-g14127623-d27492744-Reviews-Cuvee_J2_Hotel_Osaka_by_Onko_Chishin-Chuo_Osaka_Osaka_Prefecture_Kinki.html",
-    "FAUCHON L’Hotel Kyoto": "https://www.tripadvisor.com/Hotel_Review-g298564-d23259874-Reviews-Fauchon_Hotel_Kyoto-Kyoto_Kyoto_Prefecture_Kinki.html",
-    "Five Spring Resort The Shirahama": "https://www.tripadvisor.com/Hotel_Review-g1121351-d28653176-Reviews-Five_Spring_Resort_The_Shirahama-Shirahama_cho_Nishimuro_gun_Wakayama_Prefecture_Kin.html",
-    "長樂館 Hotel Chourakukan": "https://www.tripadvisor.com/Hotel_Review-g298564-d302821-Reviews-Hotel_Chourakukan-Kyoto_Kyoto_Prefecture_Kinki.html",
-    "神戶港灣 La Suite": "https://www.tripadvisor.com/Hotel_Review-g298562-d1226619-Reviews-Hotel_La_Suite_Kobe_Harborland-Kobe_Hyogo_Prefecture_Kinki.html",
-    "川奈飯店 Kawana Hotel": "https://www.tripadvisor.com/Hotel_Review-g298123-d321242-Reviews-Resort_Hotel_Kawana-Ito_Shizuoka_Prefecture_Tokai_Chubu.html",
-    "名古屋觀光飯店 ESPACIO（全館參考價）": "https://www.tripadvisor.com/Hotel_Review-g14127381-d299367-Reviews-Nagoya_Kanko_Hotel-Naka_Nagoya_Aichi_Prefecture_Tokai_Chubu.html",
-    "志摩觀光飯店 The Bay Suites": "https://www.tripadvisor.com/Hotel_Review-g1019679-d1165601-Reviews-Shima_Kanko_Hotel_The_Bay_Suites-Shima_Mie_Prefecture_Tokai_Chubu.html",
-    "SOWAKA": "https://www.tripadvisor.com/Hotel_Review-g298564-d15555855-Reviews-Sowaka-Kyoto_Kyoto_Prefecture_Kinki.html",
-    "高輪花香路": "https://www.tripadvisor.com/Hotel_Review-g14131019-d12960004-Reviews-Takanawa_Hanakohro-Takanawa_Minato_Tokyo_Tokyo_Prefecture_Kanto.html",
-    "東京車站飯店": "https://www.tripadvisor.com/Hotel_Review-g14129528-d310308-Reviews-The_Tokyo_Station_Hotel-Marunouchi_Chiyoda_Tokyo_Tokyo_Prefecture_Kanto.html",
-    "The Tower Hotel Nagoya": "https://www.tripadvisor.com/Hotel_Review-g14127381-d20951530-Reviews-THE_TOWER_HOTEL_NAGOYA-Naka_Nagoya_Aichi_Prefecture_Tokai_Chubu.html",
-    "高山希爾頓度假村": "https://www.tripadvisor.com/Hotel_Review-g298113-d479500-Reviews-Hilton_Takayama_Resort-Takayama_Gifu_Prefecture_Tokai_Chubu.html",
-    "東京雅敘園": "https://www.tripadvisor.com/Hotel_Review-g1066450-d557525-Reviews-Gajoen_Tokyo-Meguro_Tokyo_Tokyo_Prefecture_Kanto.html",
-    "Hilton Club The Bay Forest Odawara": "https://www.tripadvisor.com/Hotel_Review-g1021278-d14155929-Reviews-Hilton_Club_The_Bay_Forest_Odawara-Odawara_Kanagawa_Prefecture_Kanto.html",
-    "Hilton Grand Vacations Club Tradimo Kyoto Gojo": "https://www.tripadvisor.com/Hotel_Review-g298564-d34221375-Reviews-Hilton_Grand_Vacations_Club_Tradimo_Kyoto_Gojo-Kyoto_Kyoto_Prefecture_Kinki.html",
-    "Hilton Club The Beach Resort Sesoko": "https://www.tripadvisor.com/Hotel_Review-g1120808-d23690729-Reviews-Hilton_Club_The_Beach_Resort_Sesoko-Motobu_cho_Kunigami_gun_Okinawa_Prefecture_Kyush.html",
-}
-
 
 def holidays():
     result = {}
@@ -118,16 +60,25 @@ def jump(m):
 
 
 def heatmap(rates, months, money, awards, colors, flags):
-    st.subheader("全年房價分布")
+    st.subheader(T("全年房價分布", "Annual price map"))
     st.caption(
-        "每格代表一天。顏色依這家飯店所有已取得的未來房價分組。灰色缺價，滑鼠移至日期可看明細。"
+        T(
+            "每格代表一天。顏色依這家飯店所有已取得的未來房價分組。灰色缺價，滑鼠移至日期可看明細。",
+            "Each square is one night. Colors rank all upcoming prices at this property. Gray means no rate. Hover for details.",
+        )
     )
     st.markdown(
         '<div class="heatlegend">'
         + "".join(
             f'<span class="q{i}">{x}</span>'
             for i, x in enumerate(
-                ["最低 10%", "10–30%", "中間 40%", "70–90%", "最高 10%"]
+                [
+                    T("最低 10%", "Lowest 10%"),
+                    "10–30%",
+                    T("中間 40%", "Middle 40%"),
+                    "70–90%",
+                    T("最高 10%", "Highest 10%"),
+                ]
             )
         )
         + "</div>",
@@ -135,30 +86,35 @@ def heatmap(rates, months, money, awards, colors, flags):
     )
     years = sorted({m.year for m in months})
     year = st.radio(
-        "報價年度",
+        T("報價年度", "Year"),
         years,
         index=years.index(max(years, key=lambda y: sum(d.year == y for d in rates))),
         horizontal=True,
     )
     if year:
-        st.markdown(f"**{year} 年**")
-        markup = (
-            '<div class="scroll"><div class="heat"><strong>日期</strong>'
-            + "".join(f"<b>{d}</b>" for d in range(1, 32))
-        )
+        st.markdown(T(f"**{year} 年**", f"**{year}**"))
+        markup = T(
+            '<div class="scroll"><div class="heat"><strong>日期</strong>',
+            '<div class="scroll"><div class="heat"><strong>Day</strong>',
+        ) + "".join(f"<b>{d}</b>" for d in range(1, 32))
         summary = []
         for k in range(1, 13):
             m = date(year, k, 1)
-            markup += f"<strong>{k}月</strong>"
+            markup += T(
+                f"<strong>{k}月</strong>", f"<strong>{calendar.month_abbr[k]}</strong>"
+            )
             ds = []
             for i in range(1, 32):
                 if i > calendar.monthrange(year, k)[1]:
                     markup += "<i></i>"
                     continue
                 d = date(year, k, i)
-                title = f"{d} · " + " ".join(DAYS.get(d, []))
+                title = f"{d} · " + " ".join(holiday_labels(DAYS.get(d, [])))
                 if d not in rates:
-                    markup += f'<i class="empty" title="{title} 無報價"></i>'
+                    markup += T(
+                        f'<i class="empty" title="{title} 無報價"></i>',
+                        f'<i class="empty" title="{title} No price"></i>',
+                    )
                     continue
                 ds.append(d)
                 title += f" {money(rates[d])}"
@@ -170,20 +126,29 @@ def heatmap(rates, months, money, awards, colors, flags):
                 pts = [awards[d] for d in ds if d in awards]
                 summary.append(
                     {
-                        "月份": f"{k:02d} 月",
-                        "報價天數": len(ds),
-                        "最低入住日": str(best),
-                        "最低價": money(rates[best]),
-                        "平均價": money(statistics.mean(rates[d] for d in ds)),
-                        "最低點數（有房價日）": f"{min(pts):,}" if pts else "—",
+                        T("月份", "Month"): T(
+                            f"{k:02d} 月", f"{calendar.month_abbr[k]}"
+                        ),
+                        T("報價天數", "Nights priced"): len(ds),
+                        T("最低入住日", "Cheapest date"): str(best),
+                        T("最低價", "Lowest"): money(rates[best]),
+                        T("平均價", "Average"): money(
+                            statistics.mean(rates[d] for d in ds)
+                        ),
+                        T(
+                            "最低點數（有房價日）", "Lowest points on priced dates"
+                        ): f"{min(pts):,}" if pts else "—",
                     }
                 )
         st.markdown(markup + "</div></div>", unsafe_allow_html=True)
         st.dataframe(summary, hide_index=True)
     st.caption(
-        "圓點表示與近期同星期相比異常高或低。手機可左右滑動。報價不完整的月份不宜直接比較平均值。"
+        T(
+            "圓點表示與近期同星期相比異常高或低。手機可左右滑動。報價不完整的月份不宜直接比較平均值。",
+            "Dots mark outliers. Swipe horizontally on a phone. Incomplete months may distort averages.",
+        )
     )
-    st.markdown("**前往有報價的月份**")
+    st.markdown(T("**前往有報價的月份**", "**Jump to a priced month**"))
     cols = st.columns(4)
     for i, m in enumerate(months):
         cols[i % 4].button(
@@ -193,13 +158,21 @@ def heatmap(rates, months, money, awards, colors, flags):
             key="jump" + str(m),
             use_container_width=True,
         )
-    st.caption("選好後回到「房價月曆」查看。")
+    st.caption(
+        T(
+            "選好後回到「房價月曆」查看。",
+            "Return to Calendar to view the selected month.",
+        )
+    )
 
 
 def events(shown, flags, m, second, money):
-    st.subheader("房價異常")
+    st.subheader(T("房價異常", "Price outliers"))
     st.caption(
-        "以當日前後各 4 週的同星期房價中位數為基準，至少要有 4 筆。高出 50% 或低 30% 時標記。僅反映價格差異，無法推斷實際住房率。"
+        T(
+            "以當日前後各 4 週的同星期房價中位數為基準，至少要有 4 筆。高出 50% 或低 30% 時標記。僅反映價格差異，無法推斷實際住房率。",
+            "Compares at least four other prices for the same weekday within four weeks either side. Flags rates at least 50% higher or 30% lower. Prices do not measure occupancy.",
+        )
     )
     rows = []
     for d in sorted(shown):
@@ -207,136 +180,41 @@ def events(shown, flags, m, second, money):
             base, delta, count = flags[d]
             rows.append(
                 {
-                    "入住": str(d),
-                    "當晚": money(shown[d]),
-                    "同星期中位數": money(base),
-                    "差異": f"{delta:+.0%}",
-                    "樣本數": count,
-                    "當日假期": "、".join(DAYS.get(d, [])) or "—",
+                    T("入住", "Check-in"): str(d),
+                    T("當晚", "Nightly rate"): money(shown[d]),
+                    T("同星期中位數", "Weekday median"): money(base),
+                    T("差異", "Difference"): f"{delta:+.0%}",
+                    T("樣本數", "Samples"): count,
+                    T("當日假期", "Holiday"): "、".join(holiday_labels(DAYS.get(d, [])))
+                    or "—",
                 }
             )
     if rows:
         st.table(rows)
     else:
-        st.info("這兩個月未找到符合門檻的日期，或同星期樣本不足。")
-    st.subheader("台灣與日本假日")
-    st.caption("內建範圍 2026/12/24 至 2027/12/31，含補假，不含學校假期。")
+        st.info(
+            T(
+                "這兩個月未找到符合門檻的日期，或同星期樣本不足。",
+                "No qualifying outliers or insufficient same-weekday data.",
+            )
+        )
+    st.subheader(T("台灣與日本假日", "Holidays in Taiwan and Japan"))
+    st.caption(
+        T(
+            "內建範圍 2026/12/24 至 2027/12/31，含補假，不含學校假期。",
+            "Dec 24, 2026 through Dec 31, 2027. Includes observed holidays. School breaks excluded.",
+        )
+    )
     for d in sorted(DAYS):
         if d.replace(day=1) in (m, second):
-            st.write(f"{d}　" + "　".join(DAYS[d]))
+            st.write(f"{d}　" + "　".join(holiday_labels(DAYS[d])))
     if date(2027, 2, 1) in (m, second):
-        st.caption("2/12（五）是一般工作日。日本若 2/12 請假，可從 2/11 連休至 2/14。")
-
-
-def text_value(value):
-    if isinstance(value, str):
-        return value
-    if not isinstance(value, list):
-        return ""
-    chunks = [
-        x for x in value if isinstance(x, dict) and isinstance(x.get("value"), str)
-    ]
-    return next(
-        (x["value"] for x in chunks if x.get("primary")),
-        chunks[0]["value"] if chunks else "",
-    )
-
-
-def read_reviews(lid, key):
-    r = requests.get(
-        "https://terra.tripadvisor.com/api/locations/" + lid + "/reviews",
-        headers={"X-API-Key": key, "Accept": "application/json"},
-        params={"version": 1, "language": "primary", "page": 1, "size": 10},
-        timeout=15,
-        allow_redirects=False,
-    )
-    r.raise_for_status()
-    rows = {}
-    for item in r.json()["data"]:
-        body = text_value(item.get("text"))
-        if not body.strip():
-            continue
-        url = item.get("url") or ""
-        host = urlsplit(url).hostname or ""
-        if not (
-            url.startswith("https://")
-            and re.fullmatch(
-                r"(www\.)?tripadvisor\.(com|jp|com.tw|co.uk|ca|com.au)", host
-            )
-        ):
-            url = ""
-        rows[str(item["id"])] = (
-            text_value(item.get("title")),
-            body,
-            str(item.get("publish_ts", ""))[:10],
-            url,
-        )
-    return list(rows.values())
-
-
-def sample(rows):
-    return random.sample(rows, min(len(rows), 3))
-
-
-def reviews(h):
-    name = h["name"]
-    url = PAGES.get(name)
-    st.subheader("旅客評論")
-    if url:
-        st.link_button("前往 Tripadvisor 查看此館評論 ↗", url)
-    if h["id"] == "3849":
-        st.caption("此連結為名古屋觀光飯店全館，可能包含其他樓層的評論。")
-    st.caption(
-        "從授權 API 本次回傳的最多 10 則評論抽取 3 則，不重複。少於 3 則時全部顯示。"
-    )
-    key = os.getenv("TRIPADVISOR_TERRA_KEY")
-    if not key:
-        try:
-            key = st.secrets.get("TRIPADVISOR_TERRA_KEY")
-        except (FileNotFoundError, KeyError):
-            key = None
-    selected = []
-    if key and url:
-        if st.button("從 Tripadvisor 抽 3 則", key="terra" + name):
-            try:
-                selected = sample(read_reviews(re.search(r"-d(\d+)-", url)[1], key))
-                if not selected:
-                    st.info("本次沒有可顯示的評論。")
-            except (
-                requests.RequestException,
-                ValueError,
-                TypeError,
-                KeyError,
-                AttributeError,
-            ):
-                st.warning("無法取得評論，請檢查 Terra 授權、配額或稍後重試。")
-    else:
-        st.info(
-            "尚未連接 Tripadvisor Terra。可直接開啟評論頁，或在下方貼入手邊的評論試用。"
-        )
-    for title, body, day, link in selected:
-        with st.container(border=True):
-            st.caption("Tripadvisor　·　" + day)
-            if title:
-                st.text(title)
-            st.text(body)
-            st.link_button("查看原文", link or url)
-    with st.expander("免金鑰試用 · 從自行提供的評論抽樣"):
-        data = st.text_area(
-            "每則評論間用一行 --- 分隔。請勿貼入個資。",
-            key="input_review" + name,
-            height=150,
-        )
-        rows = list(
-            dict.fromkeys(
-                x.strip()
-                for x in re.split(r"(?m)^[ \t]*---[ \t]*\r?$", data)
-                if x.strip()
+        st.caption(
+            T(
+                "2/12（五）是一般工作日。日本若 2/12 請假，可從 2/11 連休至 2/14。",
+                "Feb 12 is a regular Friday. Taking it off connects Japan’s Feb 11 holiday with the weekend.",
             )
         )
-        if st.button("隨機抽取最多 3 則", disabled=not rows):
-            for body in sample(rows):
-                st.text(body)
 
 
 CSS = """<style>
@@ -353,7 +231,7 @@ CSS = """<style>
 .days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
 .days b{font-size:13px;color:#63758b;padding:4px}
 .bay .days a,.days span{padding:7px 0;border-radius:9px;text-decoration:none;font-weight:600;line-height:1.5;color:#193a4b}
-.days small{display:block;font-size:min(13px,2.55cqw);font-weight:550}
+.days small{display:block;font-size:min(13px,2.35cqw);font-weight:550}
 .days .points{font-size:min(12px,2.28cqw);opacity:.8;font-weight:450}
 .days a:hover{outline:2px solid #1c74ad}
 .days em{font-size:10px;font-style:normal;margin-left:2px}
