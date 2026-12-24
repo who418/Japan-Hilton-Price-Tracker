@@ -20,18 +20,40 @@ st.caption('JAPAN    /    HILTON HONORS                                 飯店�
 st.title('日本 Hilton 房價月曆')
 areas='北海道 東京 千葉 橫濱 小田原 輕井澤 伊豆 名古屋 高山 富山 三重 京都 大阪 神戶 白濱 廣島 福岡 長崎 沖繩'.split()
 from benefits import eligible,LIST,AMEX,net,compare_view,voucher,log_view,save,total
-only=st.sidebar.checkbox('只顯示 Aspire Resort Credit 指定飯店')
+def in_area(hotel, region):
+    return region in ('All', hotel['area']) or (region == '東京' and hotel['id']=='33')
+
+def clear_credit_filter():
+    st.session_state.credit_only=False
+
+catalog=hotels
+only=st.sidebar.checkbox('只顯示 Aspire Resort Credit 指定飯店', key='credit_only')
 if only:
-    hotels=[x for x in hotels if eligible(x)]
-    areas=[a for a in areas if any(x['area']==a for x in hotels) or a=='東京']
+    hotels=[x for x in catalog if eligible(x)]
+
+def area_label(region):
+    group=[x for x in catalog if in_area(x, region)]
+    return f"{region} ｜ {sum(eligible(x) for x in group)}/{len(group)}"
+
 st.sidebar.caption(f'[官方名單]({LIST}) · 2026/12/24 核對　[Amex 條款]({AMEX})')
 balance=st.sidebar.number_input('假設可用額度（美元／半年）',0.,200.,200.,step=10.)
 usd=st.sidebar.number_input('1 美元折合台幣',0.01,1000.,32.,step=0.1)
 jpy=st.sidebar.number_input('1 日圓折合台幣',0.001,2.,0.21,0.001,format='%.3f')
 st.sidebar.caption('匯率為手動假設。每年 1–6 月、7–12 月各最高 US$200。未讀取帳戶，請填交易所屬半年的可用額度。')
-a,b,c=st.columns([1,1.3,2])
-area=a.selectbox('① 地區',['All']+areas)
-local=[h for h in hotels if area in ('All',h['area']) or area=='東京' and h['id']=='33']
+st.caption('地區數字為 Resort Credit 指定館數／收錄總數。東京灣同列東京及千葉，All 只計一次。')
+a,b,c=st.columns([1.2,1.3,2])
+area=a.selectbox('① 地區',['All']+areas,format_func=area_label,key='region')
+local=[x for x in hotels if in_area(x,area)]
+if only and not local:
+    count=sum(in_area(x,area) for x in catalog)
+    b.selectbox('② 品牌或聯盟',['All'],disabled=True)
+    c.selectbox('③ 飯店（0 間）',['無符合條件的飯店'],disabled=True)
+    st.warning(f'{area}共收錄 {count} 間飯店，目前沒有列入 Aspire Resort Credit 指定名單的飯店。')
+    st.button(f'取消 Resort Credit 篩選，查看{area}全部 {count} 間飯店',
+              type='primary',on_click=clear_credit_filter)
+    st.stop()
+if only:
+    st.info(f'已套用 Resort Credit 篩選，{area if area!="All" else "全日本"}有 {len(local)} 間指定飯店。')
 brands=['Hilton','Conrad','DoubleTree','SLH']
 available={h['brand'] for h in local}
 brand=b.selectbox('② 品牌或聯盟',['All']+[x for x in brands if x in available]+sorted(available-set(brands)))
