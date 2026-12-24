@@ -1,0 +1,137 @@
+"""Hilton Japan 2026-12-24. Only public Travelko rates enter the local price log."""
+import sqlite3,os,io,csv
+from pathlib import Path
+from datetime import timedelta,date
+from contextlib import closing
+import streamlit as st
+
+RESORTS={'33','506','7790','33297','44597','65754','50242','59451'}
+LIST='https://www.hilton.com/en/p/hilton-honors/resort-credit-eligible-hotels/'
+AMEX='https://www.americanexpress.com/en-us/account/get-started/hiltonaspire/travel-benefits'
+FREE='https://www.hilton.com/en/hilton-honors/free-night-reward-terms/'
+def eligible(h):
+    return h['id'] in RESORTS or h['name']=='Hilton Club The Beach Resort Sesoko'
+
+def net(yen,h,balance,usd,jpy):
+    gross=yen*jpy
+    return max(0,gross-(balance*usd if eligible(h) else 0))
+
+def total(r,d,n):
+    nights=[d+timedelta(days=i) for i in range(n)]
+    return sum(r[x] for x in nights) if all(x in r for x in nights) else None
+
+def database():
+    path=Path(os.environ.get('HILTON_LOG',Path.home()/'.hilton_japan'/'rates.sqlite3'))
+    path.parent.mkdir(parents=True,exist_ok=True)
+    db=sqlite3.connect(path,timeout=8)
+    db.execute('CREATE TABLE IF NOT EXISTS prices(hotel TEXT, stay TEXT, observed TEXT, yen INTEGER, PRIMARY KEY(hotel,stay,observed))')
+    return db
+
+def record(code,stamp,rates):
+    with closing(database()) as db,db:
+        db.executemany('INSERT OR IGNORE INTO prices VALUES(?,?,?,?)',
+            [(code,d.isoformat(),stamp.isoformat(timespec='seconds'),p) for d,p in rates.items()])
+
+def history(code,day=None):
+    with closing(database()) as db:
+        if day:
+            return db.execute('SELECT observed,yen FROM prices WHERE hotel=? AND stay=? ORDER BY observed',(code,str(day))).fetchall()
+        return db.execute('SELECT stay,observed,yen FROM prices WHERE hotel=? ORDER BY stay,observed',(code,)).fetchall()
+
+def save(code,stamp,rates):
+    try:record(code,stamp,rates)
+    except (sqlite3.Error,OSError):st.warning('未能寫入歷史資料，請確認本機資料夾可寫入。')
+
+def download(label,filename,rows):
+    buf=io.StringIO()
+    csv.writer(buf).writerows(rows)
+    st.download_button(label,buf.getvalue().encode('utf-8-sig'),filename,'text/csv')
+
+def log_view(h,initial):
+    st.subheader('同一入住日的房價變化')
+    st.caption('依查價時間（台灣）記錄 Travelko 公開房價。重用快取不重複寫入。關閉程式後不會自動抓價。')
+    if not h['id']:
+        st.info('手動輸入的價格不寫入共用紀錄。')
+        return
+    try:
+        rows=history(h['id'])
+        if not rows:
+            st.info('本館尚無自動查價紀錄。')
+            return
+        dates=sorted({r[0] for r in rows})
+        day=st.selectbox('追蹤入住日',dates,index=dates.index(str(initial)) if str(initial) in dates else 0,key='history'+h['id'])
+        values=[(s[:19].replace('T',' '),p) for d,s,p in rows if d==day]
+        first,last=values[0][1],values[-1][1]
+        st.write(f'最新 ¥{last:,}　·　歷史最低 ¥{min(p for _,p in values):,}　·　相對首次 {last/first-1:+.1%}')
+        if len(values)>1:
+            st.line_chart({'時間':[x for x,_ in values],'日圓':[p for _,p in values]},x='時間',y='日圓')
+        else:st.caption('目前只有一筆，後續重新查價即可比較。')
+        st.table([{'查價時間':s,'日圓':p} for s,p in values[::-1][:10]])
+        download('匯出本館完整歷史',h['id']+'-history.csv',[['飯店','入住日','台灣查價時間','日圓']]+[[h['name'],*row] for row in rows])
+    except (sqlite3.Error,OSError):st.warning('無法讀取本機歷史資料。')
+
+def compare_view(h,hotels,rates,m,second,n,balance,usd,jpy,load,today,manual):
+    st.subheader('同日期比價')
+    st.caption('加選最多兩館，跨區比較。每一列是獨立行程，折抵僅計一次。缺任何一晚就不比較該館。')
+    opts={x['name']:x for x in hotels if x!=h and x['id']}
+    picks=st.multiselect('加選飯店（有自動房價的飯店）',list(opts),max_selections=2,key='picks'+h['name']+str(len(opts)))
+    pool=[(h,rates)]
+    if picks and st.button('更新加選飯店報價'):
+        for name in picks:
+            load.clear(opts[name]['id'],opts[name]['source_name'])
+    for name in picks:
+        x=opts[name]
+        try:
+            data,ts=load(x['id'],x['source_name'])
+        except Exception:
+            st.warning(name+' 暫無報價，已略過。')
+            continue
+        data={d:p for d,p in data.items() if d>=today and (x['id']!='5836' or d.year<=2026)}
+        save(x['id'],ts,data)
+        pool.append((x,data))
+    st.caption('主館採用'+('手動報價' if manual else 'Travelko')+'。其他館採 Travelko。下表以新台幣顯示各館連住總價及假設符合資格時的淨額。')
+    if len(pool)>1:
+        st.write('　｜　'.join(f"{i+1} · {x['name']}" for i,(x,_) in enumerate(pool)))
+    days=sorted({d for _,r in pool for d in r if d.replace(day=1) in (m,second)})
+    rows=[]
+    for d in days:
+        if (d+timedelta(days=n-1)).replace(day=1) not in (m,second):continue
+        result={'入住':str(d),'退房':str(d+timedelta(days=n))}
+        scores=[]
+        for i,(x,r) in enumerate(pool,1):
+            t=total(r,d,n)
+            key=str(i) if len(pool)>1 else '本館'
+            result[key+' 原價']=round(t*jpy) if t else None
+            cost=round(net(t,x,balance,usd,jpy)) if t else None
+            result[key+' 淨額']=cost
+            if t:scores.append((cost,i))
+        if not scores:continue
+        if len(pool)>1:
+            result['最低館別']='、'.join(str(i) for v,i in scores if v==min(scores)[0]) if len(scores)>1 else '資料不足'
+        rows.append(result)
+    if rows:
+        st.dataframe(rows,hide_index=True)
+        download('匯出連住比較','compare.csv',[[f"{i} {x['name']}" for i,(x,_) in enumerate(pool,1)],list(rows[0])]+[list(r.values()) for r in rows])
+    else:st.info('連續日期不足，請縮短晚數。')
+
+def voucher(h,shown,awards,jpy,balance,usd):
+    st.subheader('Free Night Reward ｜ 單晚候選')
+    if h['brand']=='Hilton Grand Vacations':
+        st.info('此館列在免費住宿券排除名單。')
+        return
+    if h['id']=='3849':
+        st.info('全館底價不能代表 ESPACIO，請先取得指定房型報價。')
+        return
+    st.caption('先依單晚房價找高價日。點數可查不代表有標準獎勵房。請確認雙人標準房、券效期及入住房客。')
+    st.markdown(f'[查看免費住宿券條款及排除名單]({FREE})')
+    end=st.date_input('最晚可退房日（選填）',value=None,key='expiry')
+    days=[d for d in shown if end is None or d+timedelta(days=1)<=end]
+    confirmed=st.multiselect('已向 Hilton 確認有標準獎勵房的入住日（選填）',sorted(days),format_func=str,key='fnr'+h['name'])
+    valid=confirmed or days
+    if not valid:
+        st.info('所選期間沒有符合日期的房價。')
+        return
+    ranked=sorted(valid,key=lambda d:(-shown[d],d))
+    st.write('只列自行確認日期' if confirmed else '以下為待確認候選，並非保證能兌換。')
+    st.table([{'入住':str(d),'單晚價值 NT$':round(shown[d]*jpy),'相較折抵後付現可省 NT$':round(net(shown[d],h,balance,usd,jpy)),'點數參考':f'{awards[d]:,}' if d in awards else '—'} for d in ranked[:8]])
+    st.caption('淨節省以同一晚改付現金且用掉可用折抵額估算。若額度會留給其他住宿，請參考單晚原價。')
