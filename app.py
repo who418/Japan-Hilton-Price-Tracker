@@ -1,5 +1,6 @@
 from bilingual import T, english, region_name, holiday_labels
 import calendar, statistics, csv
+from inspect import signature
 from html import escape
 from pathlib import Path
 from datetime import datetime, date, timedelta
@@ -8,12 +9,36 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from rates import BASE, fetch
 
-st.set_page_config(page_title="Hilton Japan · V16", layout="wide")
+st.set_page_config(page_title="Hilton Japan · V17", layout="wide")
 from bilingual import initialize, exchange, EN_NAMES, share, shared_number
 
-language_slot, link_slot = st.columns([1, 2])
+
+def go_home():
+    # Preserve personal settings and the session fallback cache only.
+    state = st.session_state
+    keep = {"language", "currency", "ut", "uj", "jt", "credit_balance", "last_good"}
+    next_page = state.get("home_version", 0) + 1
+    for key in list(state):
+        if key not in keep:
+            del state[key]
+    state.home_version = next_page
+    for param in ("hotel", "region", "brand", "month"):
+        if param in st.query_params:
+            del st.query_params[param]
+
+
+home_slot, language_slot, link_slot = st.columns([1, 1, 2])
 with language_slot:
     initialize()
+home_slot.button(
+    T("⌂ Home 首頁", "⌂ Home"),
+    key="go_home",
+    on_click=go_home,
+    help=T(
+        "回到東京灣希爾頓，重設查詢並清除手動報價。保留語言、幣別、匯率和折抵額度。",
+        "Return to Hilton Tokyo Bay. Clears searches and manual quotes. Keeps language, currency, rates and credit.",
+    ),
+)
 tz = ZoneInfo("Asia/Taipei")
 today = datetime.now(ZoneInfo("Asia/Tokyo")).date()
 
@@ -43,7 +68,7 @@ import insights as ui
 import standard as sr
 
 st.markdown(
-    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V16</div>',
+    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V17</div>',
     unsafe_allow_html=True,
 )
 st.title(T("日本 Hilton 房價月曆", "Hilton Japan rate calendar"))
@@ -486,7 +511,12 @@ calendar_tab, year_tab, watch_tab, t1, points_tab, t3 = st.tabs(
         T("三館比價", "Compare hotels"),
         T("點數價值", "Points value"),
         T("房價歷史", "Price history"),
-    ]
+    ],
+    **(
+        {"key": "views_" + str(st.session_state.get("home_version", 0))}
+        if "key" in signature(st.tabs).parameters
+        else {}
+    ),
 )
 with calendar_tab:
     x, y, z = st.columns([1, 4, 1])
