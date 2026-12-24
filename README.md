@@ -1,4 +1,4 @@
-# 日本 Hilton 房價月曆 V9
+# 日本 Hilton 房價月曆 V10
  
 Use the English button for USD prices. To share with colleagues, open Share in English (USD) in the sidebar and copy the link. The shared view starts with zero resort credit. Exchange rates are manual. Enter the yen equivalent of US$1, e.g. 150 for ¥150 per dollar.
 
@@ -13,7 +13,7 @@ Use the English button for USD prices. To share with colleagues, open Share in E
 - 異常價與前後各四週相同星期的中位數比較，不包含當天。至少四筆資料，漲幅達 50% 或跌幅達 30% 時標示。只表示價格差異。
 - 幣別可在側欄調整。手動原始報價、預算與歷史資料請依各欄位幣別輸入。
 
-2026-12-24 版。解壓後在 Hilton-Japan-v9 目錄開啟 Terminal，執行 `bash start.command`。首次建立獨立 Python 環境。部署至 Streamlit 時請一起上傳 app.py、rates.py、benefits.py、insights.py、bilingual.py、hotels.csv、requirements.txt，入口為 app.py。請勿上傳 .venv 或本機資料庫。
+2026-12-24 版。解壓後在 Hilton-Japan-v10 目錄開啟 Terminal，執行 `bash start.command`。首次建立獨立 Python 環境。部署至 Streamlit 時請一起上傳 app.py、rates.py、benefits.py、insights.py、bilingual.py、hotels.csv、requirements.txt，入口為 app.py。請勿上傳 .venv 或本機資料庫。
 
 ## 使用新功能
 1. 左側「只顯示 Aspire Resort Credit 指定飯店」保留全部地區，數字為指定館數／總館數。若選擇大阪等無指定館的地區，可按畫面按鈕取消篩選，保留目前地區。名單依 2026/12/24 官方頁面核對，9 館含一間手動報價的瀨底 Hilton Club。日期之後如有異動，請核對官方名單並更新 benefits.py 的 RESORTS 及 eligible。

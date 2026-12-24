@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from rates import BASE, fetch
 
-st.set_page_config(page_title="Hilton Japan · V9", layout="wide")
+st.set_page_config(page_title="Hilton Japan · V11", layout="wide")
 from bilingual import initialize, exchange, EN_NAMES, share, shared_number
 
 language_slot, link_slot = st.columns([1, 2])
@@ -41,7 +41,7 @@ if target:
 import insights as ui
 
 st.markdown(
-    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V9</div>',
+    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V11</div>',
     unsafe_allow_html=True,
 )
 st.title(T("日本 Hilton 房價月曆", "Hilton Japan rate calendar"))
@@ -215,6 +215,8 @@ clubs = {
     "京都": "itmmggv-hilton-grand-vacation-club-tradimo-kyoto-gojo",
     "沖繩": "okasogv-hilton-club-the-beach-resort-sesoko",
 }
+airline_url = "https://www.hilton.com/en/preferred-rates/airline-employee-rates/"
+airline_link = "[" + T("Hilton 航空同業優惠 (Hilton Airline Employee Rate)", "Hilton Airline Employee Rate") + f"]({airline_url})"
 if code:
     URL = BASE + code + "/"
     st.caption(
@@ -225,11 +227,12 @@ if code:
     )
     st.markdown(
         T(
-            f"[查詢原始房價]({URL})　 · 　[Hilton 日本飯店](https://www.hilton.com/en/locations/japan/)",
-            f"[Check rate source]({URL}) · [Hilton Japan](https://www.hilton.com/en/locations/japan/)",
+            f"[查詢原始房價]({URL})　 · 　[Hilton 日本飯店](https://www.hilton.com/en/locations/japan/) · {airline_link}",
+            f"[Check rate source]({URL}) · [Hilton Japan](https://www.hilton.com/en/locations/japan/) · {airline_link}",
         )
     )
 else:
+    st.markdown(airline_link)
     URL = "https://www.hilton.com/en/hotels/" + clubs[h["area"]] + "/"
     st.info(
         T(
