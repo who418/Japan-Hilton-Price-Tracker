@@ -1,6 +1,87 @@
 """Per-session language, currency and hotel display names."""
 
 import streamlit as st
+import requests
+from datetime import datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
+from threading import Lock
+from urllib.parse import urlencode
+
+DEFAULT_FX = (32.20, 32.20 / 0.214)
+FX_URL = "https://open.er-api.com/v6/latest/USD"
+
+
+def parse_fx(payload, now):
+    if not isinstance(payload, dict) or payload.get("result") != "success" or payload.get("base_code") != "USD":
+        raise ValueError("Invalid USD response")
+    rates = payload["rates"]
+    if not isinstance(rates,dict) or rates.get("USD") != 1:
+        raise ValueError("Invalid base rate")
+    ut, uj = rates["TWD"], rates["JPY"]
+    if not (1 <= ut <= 1000 and 1 <= uj <= 10000):
+        raise ValueError("Invalid rates")
+    stamp = datetime.fromtimestamp(payload["time_last_update_unix"], timezone.utc)
+    if not -timedelta(minutes=5) <= now - stamp <= timedelta(days=7):
+        raise ValueError("Invalid timestamp")
+    return stamp, float(ut), float(uj)
+
+
+class PublicRates:
+    """Share only public quotes. Manual values never enter this cache."""
+    def __init__(self):
+        self.lock = Lock()
+        self.last = None
+        self.attempt = None
+        self.failed = False
+
+    def get(self, now):
+        with self.lock:
+            current = self.last and self.last[0].date() == now.date()
+            if not current and (not self.attempt or now-self.attempt >= timedelta(hours=1)):
+                self.attempt = now
+                try:
+                    response = requests.get(FX_URL, timeout=(8, 10))
+                    response.raise_for_status()
+                    quote = parse_fx(response.json(), now)
+                    if self.last and quote[0] < self.last[0]:
+                        raise ValueError("Older snapshot")
+                    self.last = quote
+                    self.failed = False
+                except (requests.RequestException, ValueError, KeyError, TypeError, OverflowError, OSError):
+                    self.failed = True
+            if self.last and now - self.last[0] <= timedelta(days=7):
+                return self.last, self.failed
+            return (None, *DEFAULT_FX), True
+
+
+@st.cache_resource
+def fx_store():
+    return PublicRates()
+
+
+def daily_quote():
+    return fx_store().get(datetime.now(timezone.utc))
+
+
+def fx_params():
+    s = st.session_state
+    if s.fx_auto:
+        return {"fx":"auto"}
+    return {"fx":"manual", "usdjpy":round(s.uj, 8), "usdtwd":round(s.ut, 8)}
+
+
+def change_mode():
+    s = st.session_state
+    if s.fx_auto:
+        s.fx_saved = (s.ut, s.uj)
+    elif "fx_saved" in s:
+        s.ut, s.uj = s.fx_saved
+        s.jt = s.ut / s.uj
+    for key in ("usdjpy", "usdtwd"):
+        if key in st.query_params:
+            del st.query_params[key]
+    st.query_params.update(fx_params())
+
 
 
 def english():
@@ -43,6 +124,7 @@ def sync_rate(pair):
         s.uj = s.ut / s.jt
     else:
         s.jt = s.ut / s.uj
+    st.query_params.update(fx_params())
 
 
 def exchange():
@@ -58,12 +140,30 @@ def exchange():
         horizontal=True,
         on_change=currency_change,
     )
+    if "fx_auto" not in s:
+        mode = st.query_params.get("fx")
+        legacy = "usdtwd" in st.query_params or "usdjpy" in st.query_params
+        s.fx_auto = mode=="auto" or (mode!="manual" and not legacy)
+    side.checkbox(T("自動取得每日匯率", "Automatic daily exchange rates"), key="fx_auto", on_change=change_mode)
+    if s.fx_auto:
+        (stamp, s.ut, s.uj), failed = daily_quote()
+        s.jt = s.ut / s.uj
+        if not stamp:
+            side.warning(T("無法取得匯率，暫用固定備用值。可取消自動設定，手動輸入。", "Rates unavailable. Using fixed defaults. Uncheck automatic rates to edit."))
+        else:
+            if failed:
+                side.warning(T("更新失敗，沿用最近一次成功取得的匯率。", "Update failed. Using the last successful quote."))
+            elif stamp.date() < datetime.now(timezone.utc).date():
+                side.caption(T("目前使用最近一期可取得的資料。","Using the latest published rates available."))
+            local=stamp.astimezone(ZoneInfo("Asia/Taipei"))
+            side.caption(T(f"來源更新時間（台灣） {local:%Y/%m/%d %H:%M}", f"Source updated {local:%Y/%m/%d %H:%M} Taipei time"))
     side.number_input(
         T("1 美元折合日圓", "JPY per US dollar"),
         min_value=0.000001,
         step=0.1,
-        format="%.4f",
+        format="%.6f",
         key="uj",
+        disabled=s.fx_auto,
         on_change=sync_rate,
         args=("uj",),
     )
@@ -71,8 +171,9 @@ def exchange():
         T("1 美元折合台幣", "TWD per US dollar"),
         min_value=0.000001,
         step=0.1,
-        format="%.2f",
+        format="%.5f",
         key="ut",
+        disabled=s.fx_auto,
         on_change=sync_rate,
         args=("ut",),
     )
@@ -82,10 +183,12 @@ def exchange():
         step=0.001,
         format="%.6f",
         key="jt",
+        disabled=s.fx_auto,
         on_change=sync_rate,
         args=("jt",),
     )
-    side.caption(
+    side.caption("[Rates By Exchange Rate API](https://www.exchangerate-api.com)")
+    side.caption(T("每日參考匯率，實際刷卡金額依發卡行入帳。取消勾選可手動調整。", "Daily estimates. Card charges may differ. Uncheck to edit.") if s.fx_auto else
         T(
             "手動匯率。修改美元匯率會重算日圓兌台幣；修改日圓兌台幣會反推美元兌日圓。",
             "Manual estimates. Editing either USD rate updates TWD per yen. Editing TWD per yen recalculates JPY per dollar.",
@@ -211,8 +314,8 @@ def share():
     with st.sidebar.expander(T("分享英文美元版", "Share in English (USD)")):
         st.caption(
             T(
-                "連結帶入目前的美元兌日圓匯率，預設折抵 US$0。",
-                "Includes the current USD/JPY rate and sets resort credit to $0.",
+                "沿用自動或手動匯率模式，預設折抵 US$0。",
+                "Keeps automatic or manual rates and sets resort credit to $0.",
             )
         )
         if not base:
@@ -223,7 +326,7 @@ def share():
                 )
             )
         st.code(
-            base + f"?lang=en&currency=USD&credit=0&usdjpy={st.session_state.uj:.6f}",
+            base + "?lang=en&currency=USD&credit=0&" + urlencode(fx_params()),
             language=None,
         )
 
@@ -237,7 +340,7 @@ def copy_url(code):
     base = urlsplit(getattr(st.context, "url", "") or "")
     root = base._replace(query="", fragment="").geturl() if base.scheme in ("http", "https") else ""
     query = urlencode(dict(lang=state.language, currency=state.currency, hotel=code,
-                           credit=0, usdjpy=round(state.uj, 6), usdtwd=round(state.ut, 6)))
+                           credit=0, **fx_params()))
     label = T("Share URL · 複製網址", "Share URL")
     done = T("✓ 已複製網址", "✓ Link copied")
     manual = T("請手動複製", "Copy manually")

@@ -9,14 +9,14 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 from rates import BASE, fetch
 
-st.set_page_config(page_title="Hilton Japan · V17", layout="wide")
+st.set_page_config(page_title="Hilton Japan · V17.1", layout="wide")
 from bilingual import initialize, exchange, EN_NAMES, share, shared_number
 
 
 def go_home():
     # Preserve personal settings and the session fallback cache only.
     state = st.session_state
-    keep = {"language", "currency", "ut", "uj", "jt", "credit_balance", "last_good"}
+    keep = {"language", "currency", "ut", "uj", "jt", "credit_balance", "last_good", "fx_auto", "fx_saved"}
     next_page = state.get("home_version", 0) + 1
     for key in list(state):
         if key not in keep:
@@ -68,7 +68,7 @@ import insights as ui
 import standard as sr
 
 st.markdown(
-    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V17</div>',
+    ui.CSS + '<div class="heading">JAPAN　 /　 HOTEL CALENDAR　　 V17.1</div>',
     unsafe_allow_html=True,
 )
 st.title(T("日本 Hilton 房價月曆", "Hilton Japan rate calendar"))
